@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gradresearch2"
+version = "0.1.0"
+description = "Graduation research: decision evidence of pneumonia classification and detection models compared with physician annotations (RSNA Pneumonia Detection Challenge 2018)"
+requires-python = ">=3.10"
+dependencies = [
+    "requests>=2.31",
+    "tqdm>=4.65",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
