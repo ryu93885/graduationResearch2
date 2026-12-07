@@ -433,3 +433,21 @@ modelB は Grad-CAM を使わないので、検出した BOX を次のように�
 | Q-34 | Grad-CAM の健全性チェック | 未定 |
 | R-30 | Faster R-CNN の実装上の注意 | 保留（modelB のプログラムを作るときに説明する） |
 | R-35 | データ拡張 | 未定 |
+
+---
+
+## 2026-12-07 データセットを作るプログラムの方針（Q-35〜Q-37）
+
+ダウンロードが終わったので、データセットを作るプログラムに進む。
+
+| 番号 | 内容 | 回答 |
+|---|---|---|
+| Q-35 | 何を作るか | **512×512 に縮小した PNG と表を作る**。ZIP の DICOM は一度だけ読み、学習では PNG と表を使う |
+| Q-36 | 患者単位の 70% / 10% / 20% の分割で、比率をそろえるか | **最終ラベル（3クラス）と撮影方向（AP/PA）の両方でそろえる**。同じ患者の画像は同じ分割に入れる。3.3 節の【未定】（層化するか）はこれで決まった |
+| Q-37 | プログラムを誰が書くか | **ユーザーが設計して書き、このチャットで手直しする**。先に、必要なライブラリと使い方を説明した |
+
+### 実データで確かめた構造（説明の根拠）
+
+- アノテーション（JSON）：`labelGroups` にラベルの定義、`datasets[0]["annotations"]` に 83,809 件の注釈がある。最終ラベルは `Calculated` グループで、29,684 画像・33,968 件（Lung Opacity 11,390 件は BBox。1 画像に複数ある）。BBox は `data` に `x, y, width, height`（1024 px 基準、小数）。
+- 対応表（JSON）：30,000 件のリスト。`img_id`（NIH のファイル名。先頭 8 桁が患者 ID）と `StudyInstanceUID` などを持つ。
+- 画像 ZIP：`.../<StudyInstanceUID>/<SeriesInstanceUID>/<SOPInstanceUID>.dcm`。DICOM は JPEG Baseline 圧縮（読み込みに Pillow が必要）、1024×1024、8 ビット、MONOCHROME2。`ViewPosition`、`PatientSex`、`PatientAge`、`PixelSpacing` のタグがある。
