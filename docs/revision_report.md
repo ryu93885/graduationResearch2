@@ -451,3 +451,41 @@ modelB は Grad-CAM を使わないので、検出した BOX を次のように�
 - アノテーション（JSON）：`labelGroups` にラベルの定義、`datasets[0]["annotations"]` に 83,809 件の注釈がある。最終ラベルは `Calculated` グループで、29,684 画像・33,968 件（Lung Opacity 11,390 件は BBox。1 画像に複数ある）。BBox は `data` に `x, y, width, height`（1024 px 基準、小数）。
 - 対応表（JSON）：30,000 件のリスト。`img_id`（NIH のファイル名。先頭 8 桁が患者 ID）と `StudyInstanceUID` などを持つ。
 - 画像 ZIP：`.../<StudyInstanceUID>/<SeriesInstanceUID>/<SOPInstanceUID>.dcm`。DICOM は JPEG Baseline 圧縮（読み込みに Pillow が必要）、1024×1024、8 ビット、MONOCHROME2。`ViewPosition`、`PatientSex`、`PatientAge`、`PixelSpacing` のタグがある。
+
+---
+
+## 2026-12-08 annotations.py の手直し（R-37〜R-41）
+
+ユーザーが書いた `src/gradresearch2/data/annotations.py` を手直しした。手直しの前の版は、そのままの形で先にコミットした（`git log` で差分を見られる）。
+
+### 実データでの確認（手直しの前の版）
+
+最終ラベル・BBox の取り出しは正しく動いた。画像 29,684 枚（Lung Opacity 7,106、No Lung Opacity / Not Normal 12,788、Normal 9,790）、BBox 11,390 個、1 枚あたりの BBox の数（0 個 22,578、1 個 3,030、2 個 3,892、3 個 160、4 個 24）は、事前に確かめた値と一致した。
+
+### 指摘事項と対応
+
+| 番号 | 区分 | 指摘 | 対応 |
+|---|---|---|---|
+| R-37 | バグ | `creage_table` は列名を `study_id` と書いており（正しくは `study_uid`）、呼ぶと KeyError で止まる。中身も `final_labels` と重複している | **対応済**：関数を削除した |
+| R-38 | 記述 | 型ヒントが戻り値と合っていない（`load_project` は `tuple[dict,dict]` だが dict を返す、`final_labels` は `dict` だが DataFrame 2 つを返す）。docstring の return が空 | **対応済**：型ヒントと docstring（列名と単位）を直した |
+| R-39 | 整理 | 使っていない変数（`label_names` の `annotations`、`final_labels` の `info_image`）と、import の前の不要なコメントがある | **対応済**：削除した |
+| R-40 | 堅牢性 | 1 枚の画像に 2 種類の最終ラベルがあっても気づけない。最終ラベルが 0 件だと列のない表になり、後の処理で止まる | **対応済**：複数の最終ラベルがあれば ValueError で止める（実データでは 0 件）。0 件でも列名のある空の表を返す |
+| R-41 | 機能 | 1 人読影か複数人読影かを区別する情報（R-33、R-34 の層別に必要）を取り出す関数がない | **対応済**：`reader_counts` を加えた（Team 1 / 2 / 2a の注釈を付けた人の数） |
+
+そのほかの変更：
+
+- 定数（`FINAL_GROUP = "Calculated"` など）を先頭にまとめた。
+- `if __name__ == "__main__":` を、件数を表示する確認用にした（`python -m gradresearch2.data.annotations`）。
+- テスト `tests/test_annotations.py`（6 件）を加えた。実データと同じ形の作り物の JSON（4 画像）を使う。
+- `pyproject.toml` の依存ライブラリに `pandas` を加えた。`COMMANDS.md` と `docs/procedure.md` に確認用のコマンドと期待される値を加えた。
+
+### 確認したこと
+
+- `python -m pytest -q`：**30 件すべて成功**した。
+- 実データでの確認用の出力：注釈 83,809 件、画像 29,684 枚、BBox 11,390 個（手直しの前と同じ）。読影者の人数は 1 人 24,401 枚、2 人 667 枚、3 人 4,602 枚、4 人 14 枚だった。
+
+### 確認事項（追加）
+
+| 番号 | 内容 | 状態 |
+|---|---|---|
+| Q-38 | 「3 人読影」をどう定義するか。読影者が 3 人以上の画像は 4,616 枚で、公式の説明の「4,527 例」と少し違う（2 人の画像も 667 枚ある）。tables.py で、読影者の人数をそのまま列にするか、「複数人読影（2 人以上）」とまとめるかを決める | 未定（tables.py を作るときに決める） |
