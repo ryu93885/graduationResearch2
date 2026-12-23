@@ -25,6 +25,7 @@ KEY = "study_uid"
 ORIGINAL_SIZE = 1024
 IMAGE_SIZE = 512
 SCALE = IMAGE_SIZE / ORIGINAL_SIZE
+MAX_AGE = 120  # これを超える年齢は誤りとみなして空にする（Q-39。実データでは 148〜412 歳の 6 件）
 
 
 def merge_and_mark_table(
@@ -106,9 +107,22 @@ def organization_table(table: pd.DataFrame) -> pd.DataFrame:
     # 最終ラベルのない画像は target が空（<NA>）のまま。0（陰性）とは区別する
     table_in_func["target"] = table_in_func["target"].astype("Int64")
     if "age" in table_in_func.columns:
-        # DICOM の年齢は文字列。数値にできないものは NaN にする（外れ値の扱いは未定：R-42）
-        table_in_func["age"] = pd.to_numeric(table_in_func["age"], errors="coerce")
+        table_in_func["age"] = clean_age(table_in_func["age"])
     return table_in_func
+
+
+def clean_age(age: pd.Series) -> pd.Series:
+    """
+    DICOM の年齢（文字列）を整数にする。数値にできない値と MAX_AGE を超える値は空（<NA>）にする。
+
+    args
+    age(Series):年齢の列
+
+    return
+    age(Series):空を許す整数（Int64）の列
+    """
+    age = pd.to_numeric(age, errors="coerce")
+    return age.mask(age > MAX_AGE).astype("Int64")
 
 
 def mark_table(table: pd.DataFrame) -> pd.DataFrame:

@@ -42,7 +42,15 @@ def test_types_are_restored_after_the_left_join():
     assert str(t["target"].dtype) == "Int64"
     assert t.set_index("study_uid").loc["D", "n_boxes"] == 0
     assert t.set_index("study_uid").loc["A", "age"] == 46
-    assert pd.isna(t.set_index("study_uid").loc["C", "age"])  # 数値にできない年齢は NaN
+    assert pd.isna(t.set_index("study_uid").loc["C", "age"])  # 数値にできない年齢は空
+    assert str(t["age"].dtype) == "Int64"
+
+
+def test_clean_age_empties_impossible_ages():
+    age = T.clean_age(pd.Series(["46", "120", "121", "412", "abc", None]))
+    assert age.tolist()[:2] == [46, 120]  # 120 歳までは残す
+    assert age.iloc[2:].isna().all()       # 120 歳を超える値と、数値にできない値は空
+    assert str(age.dtype) == "Int64"
 
 
 def test_duplicated_study_uid_is_an_error():

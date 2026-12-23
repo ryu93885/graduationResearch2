@@ -86,4 +86,4 @@ mapping.py と images.py ができたら、`scripts/build_dataset.py` から呼�
 | `boxes.csv` の行数 | 11,390（`images.csv` の `n_boxes` の合計と同じ） |
 | 患者の数（`patient_id` の種類） | 12,274 |
 | 撮影方向（`view`） | AP 13,752、PA 16,248 |
-| 年齢（`age`） | 1〜412。100 を超える値が 6 件（扱いは Q-39 で決める） |
+| 年齢（`age`） | 1〜92。空（`<NA>`）が 6 件（120 歳を超える誤った値を空にしたもの。Q-39） |
