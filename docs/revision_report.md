@@ -576,3 +576,28 @@ modelB は Grad-CAM を使わないので、検出した BOX を次のように�
 - 101 行目は、静的検査（pyflakes）では「未定義」と出なかった。ファイルの最後の `__main__` の中で `table` という変数を作っているためである。`python tables.py` として実行したときは、その `table` が使われ、誤りに気づけない。
 - 前回削除した部分（中身のない `process_exception`、使っていない `paths` の import、2 つ目で止まる `__main__` の確認、重複した `return`）が残っている。動作には影響しない。
 - 状態：**対応不要**（リポジトリの版は正しい。手元の版は `git pull` で最新にする）。
+
+---
+
+## 2026-12-23 手元の tables.py の再確認（R-47 の対応）
+
+ユーザーが R-47 の 6 か所を手で直した版を確認した。
+
+- `python -m pytest -q`：**40 件すべて成功**した。
+- 実データでの結果は、リポジトリの版と同じだった（images 30,000 行、最終ラベルあり 29,684、BBox 11,390、患者 12,274、空の年齢 6 件、最高齢 92 歳）。
+- 動作に影響しない残り：使っていない `paths` の import、中身のない `process_exception`、重複した `return`、`__main__` の確認、コメントアウトした行。
+- 状態：**対応済**。リポジトリの tables.py は、動作が同じで不要な部分を除いた版のままにする。
+
+次は mapping.py を作る（方針は下のエントリ）。
+
+---
+
+## 2026-12-23 mapping.py の作成方針
+
+| 項目 | 方針 |
+|---|---|
+| 役割 | 対応表の JSON（`pneumonia-challenge-dataset-mappings_2018.json`）から、画像ごとの NIH 患者 ID を取り出す |
+| 出力 | 1 行 1 画像の DataFrame。列は `study_uid`、`patient_id`（`img_id` の先頭 8 桁）、`nih_img_id`（`img_id` そのもの） |
+| 使うライブラリ | `json`、`pathlib`、`pandas`（`re` は任意） |
+| 確かめること | 30,000 行、`study_uid` の重複なし、`img_id` が `8 桁の数字_3 桁の数字.png` の形、患者 12,274 人 |
+| 使わない情報 | `subset_img_id`、`subset_group`、`subset_init_label`、`orig_labels`（NIH のラベル）、`SeriesInstanceUID` など。本研究の分割と評価には使わない |
