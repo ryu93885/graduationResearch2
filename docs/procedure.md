@@ -1,6 +1,6 @@
 # 実行手順
 
-- **最終更新**：2026-12-08
+- **最終更新**：2026-12-23
 - 各段階の「前提」「実行すること」「確かめること（期待される出力や数値）」をまとめる。コマンドの一覧は [`COMMANDS.md`](../COMMANDS.md)、環境の準備は [`setup.md`](setup.md) にある。
 - 現在あるのは、データの取得（段階 1）と、データセットを作るプログラムの部品の一部（段階 2 のアノテーションの読み取り）である。データセットは「512 px の PNG と表」を作り、患者単位で 70% / 10% / 20% に、最終ラベルと撮影方向の比率をそろえて分ける（Q-35、Q-36）。プログラムはユーザーが設計して書き、このチャットで手直しする（Q-37）。
 
@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 0 | 環境の準備とテスト | `pip install -e ".[dev]"`、`python -m pytest -q` | 作成済み |
 | 1 | 公式配布ファイルの取得と照合 | `scripts/download_data.py`（Colab では `notebooks/01_download_data.ipynb`） | 作成済み |
-| 2 | データセットの作成（512 px の PNG、表、患者単位の分割） | `src/gradresearch2/data/annotations.py`（作成済み）、`mapping.py`・`images.py`・`tables.py`・`splits.py`・`scripts/build_dataset.py`（作成中） | 作成中 |
+| 2 | データセットの作成（512 px の PNG、表、患者単位の分割） | `annotations.py`・`tables.py`（作成済み）、`mapping.py`・`images.py`・`splits.py`・`scripts/build_dataset.py`（作成中） | 作成中 |
 | 3 以降 | ⓪ ルールベース、modelA、modelB、判断根拠の分析 | — | 【未定】 |
 
 ---
@@ -75,3 +75,15 @@
 | BBox | 11,390 |
 | 1 枚あたりの BBox の数 | `{0: 22578, 1: 3030, 2: 3892, 3: 160, 4: 24}` |
 | 読影者の人数 | `{1: 24401, 2: 667, 3: 4602, 4: 14}` |
+
+### 2-2 表の作成：`src/gradresearch2/data/tables.py`（作成済み。単独では実行しない）
+
+mapping.py と images.py ができたら、`scripts/build_dataset.py` から呼び出す。2026-12-23 に、確認用のスクリプトで実データを通したときの値は次のとおりである。`scripts/build_dataset.py` ができたら、同じ値になることを確かめる。
+
+| 確かめること | 期待される値 |
+|---|---|
+| `images.csv` の行数 | 30,000（`has_final_label` が True 29,684、False 316） |
+| `boxes.csv` の行数 | 11,390（`images.csv` の `n_boxes` の合計と同じ） |
+| 患者の数（`patient_id` の種類） | 12,274 |
+| 撮影方向（`view`） | AP 13,752、PA 16,248 |
+| 年齢（`age`） | 1〜412。100 を超える値が 6 件（扱いは Q-39 で決める） |

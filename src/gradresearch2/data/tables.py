@@ -1,7 +1,25 @@
-import pandas as pd
-from pathlib import Path
-from gradresearch2 import paths
+"""ほかの部品が作った表を study_uid で結び付け、データセットの表（images.csv、boxes.csv）を作る。
 
+入力（どれも DataFrame。JSON や DICOM はここでは読まない）：
+
+* mapping_table：mapping.py の出力。1 行 1 画像（30,000 行）。列は study_uid と patient_id など
+* labels_df：annotations.final_labels の 1 つ目。列は study_uid, final_class, n_boxes, target（29,684 行）
+* readers_df：annotations.reader_counts の出力。列は study_uid, n_readers
+* tags_df：images.py の出力。列は study_uid と DICOM タグ（view, sex, age など）
+* boxes_df：annotations.final_labels の 2 つ目。列は study_uid, x, y, w, h（1024 px 基準）
+
+出力：
+
+* images.csv：1 行 1 画像（mapping_table と同じ 30,000 行）。最終ラベルのない画像は
+  has_final_label = False として残す（削除しない）
+* boxes.csv：1 行 1 BBox。1024 px 基準の x, y, w, h と、512 px 基準の x_512, y_512, w_512, h_512
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
 
 KEY = "study_uid"
 ORIGINAL_SIZE = 1024
@@ -9,106 +27,116 @@ IMAGE_SIZE = 512
 SCALE = IMAGE_SIZE / ORIGINAL_SIZE
 
 
-def merge_and_mark_table(mapping_table:pd.DataFrame,labels_df:pd.DataFrame,readers_df:pd.DataFrame,tags_df:pd.DataFrame)->pd.DataFrame:
+def merge_and_mark_table(
+    mapping_table: pd.DataFrame,
+    labels_df: pd.DataFrame,
+    readers_df: pd.DataFrame,
+    tags_df: pd.DataFrame,
+) -> pd.DataFrame:
     """
     args
-    mapping_table:mapping.py output
-    labels_df:df of final label
-    readers_df:about reader
-    tags_df:images.py output
+    mapping_table:mapping.py の出力（この表の行をすべて残す）
+    labels_df:最終ラベルの表（annotations.final_labels の 1 つ目）
+    readers_df:読影者の人数の表（annotations.reader_counts）
+    tags_df:DICOM タグの表（images.py の出力）
 
     returns
-    table:combined mapping_table,labels_df,readers_df and tags_df
+    table:1 行 1 画像の表（mapping_table と同じ行数。study_uid の順）
     """
-    #merge
     table = mapping_table.copy()
-    #labels_df = labels_df.copy()
-    #readers_df = readers_df.copy()
-    #tags_df = tags_df.copy()
-
     for other in (labels_df, readers_df, tags_df):
+        # validate="one_to_one"：どちらかの表で study_uid が重複していたら止める
         table = table.merge(other, on=KEY, how="left", validate="one_to_one")
-    #mark
     table = mark_table(table)
-    
-    #organization:Merging two pd.dataframe when mapping_table include NaN,interger -> deci in table
+    # 左結合で NaN が入ると整数の列が小数になるので、型を戻す
     table = organization_table(table)
-    #sort
     table = sort_table(table)
-    #check
     check_rows_n(table, mapping_table)
-
-    #boxes_table
-    boxes_table = make_boxes_table(table)
-
-    #check 
-    
     return table
 
-def save_as_csv(table:pd.DataFrame,out_dir :str|Path,name:str = "images.csv") -> Path:
-    out_dir = Path(out_dir)
 
-    out_dir.mkdir(parents = True,exist_ok = True)
-    out = out_dir/name
-    table.to_csv(out,index = False)
+def make_boxes_table(boxes_df: pd.DataFrame) -> pd.DataFrame:
+    """
+    args
+    boxes_df:BBox の表（annotations.final_labels の 2 つ目。1024 px 基準）
+
+    returns
+    boxes:1024 px の列に 512 px の列（x_512 など）を加え、study_uid, x, y の順に並べた表
+    """
+    boxes = rescale_boxes(boxes_df)
+    return sort_table(boxes, [KEY, "x", "y"])
+
+
+def build_tables(
+    mapping_table: pd.DataFrame,
+    labels_df: pd.DataFrame,
+    readers_df: pd.DataFrame,
+    tags_df: pd.DataFrame,
+    boxes_df: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    画像の表と BBox の表を作り、両者が食い違っていないかを確かめる。
+
+    returns
+    table:1 行 1 画像の表（images.csv）
+    boxes:1 行 1 BBox の表（boxes.csv）
+    """
+    table = merge_and_mark_table(mapping_table, labels_df, readers_df, tags_df)
+    boxes = make_boxes_table(boxes_df)
+    check_boxes(boxes, table)
+    return table, boxes
+
+
+def save_as_csv(table: pd.DataFrame, out_dir: str | Path, name: str = "images.csv") -> Path:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / name
+    table.to_csv(out, index=False)
     return out
 
-def sort_table(table:pd.DataFrame,whichby:str | list = KEY)->pd.DataFrame:
-    table = table.sort_values(whichby).reset_index(drop = True)
-    
-    return table
 
-def organization_table(table:pd.DataFrame)->pd.DataFrame:
+def sort_table(table: pd.DataFrame, whichby: str | list = KEY) -> pd.DataFrame:
+    return table.sort_values(whichby).reset_index(drop=True)
+
+
+def organization_table(table: pd.DataFrame) -> pd.DataFrame:
     table_in_func = table.copy()
     table_in_func["n_boxes"] = table_in_func["n_boxes"].fillna(0).astype(int)
     table_in_func["n_readers"] = table_in_func["n_readers"].fillna(0).astype(int)
+    # 最終ラベルのない画像は target が空（<NA>）のまま。0（陰性）とは区別する
     table_in_func["target"] = table_in_func["target"].astype("Int64")
-    table_in_func["age"] = pd.to_numeric(table_in_func["age"],errors = "coerce")
-    
+    if "age" in table_in_func.columns:
+        # DICOM の年齢は文字列。数値にできないものは NaN にする（外れ値の扱いは未定：R-42）
+        table_in_func["age"] = pd.to_numeric(table_in_func["age"], errors="coerce")
     return table_in_func
 
-def mark_table(table:pd.DataFrame)->pd.DataFrame:
+
+def mark_table(table: pd.DataFrame) -> pd.DataFrame:
     table = table.copy()
-    table["has_final_label"] = table["final_class"].notna().copy()
-    
+    table["has_final_label"] = table["final_class"].notna()
     return table
 
-def process_exception(table:pd.DataFrame)->pd.DataFrame:
-    pass
 
-def check_rows_n(table:pd.DataFrame,mapping_df:pd.DataFrame):
-    assert table[KEY].is_unique
-    assert len(table) == len(mapping_df)
+def check_rows_n(table: pd.DataFrame, mapping_df: pd.DataFrame) -> None:
+    if not table[KEY].is_unique:
+        raise ValueError("画像の表で study_uid が重複している")
+    if len(table) != len(mapping_df):
+        raise ValueError(f"画像の表の行数 {len(table)} が対応表の行数 {len(mapping_df)} と違う")
 
 
-def rescale_boxes(table:pd.DataFrame)->pd.DataFrame:
-    boxes = table.copy()
-    boxes["x_512"] = boxes["x"] * SCALE
-    boxes["y_512"] = boxes["y"] * SCALE
-    boxes["w_512"] = boxes["w"] * SCALE
-    boxes["h_512"] = boxes["h"] * SCALE
-
+def rescale_boxes(boxes_df: pd.DataFrame) -> pd.DataFrame:
+    boxes = boxes_df.copy()
+    for col in ("x", "y", "w", "h"):
+        boxes[f"{col}_512"] = boxes[col] * SCALE
     return boxes
 
-def make_boxes_table(boxes:pd.DataFrame)->pd.DataFrame:
-    boxes = boxes.copy()
-    boxes = rescale_boxes(boxes)
-    boxes = sort_table(boxes,[KEY,"x","y"])
-    return boxes
 
-def check_boxes(boxes:pd.DataFrame,table:pd.DataFrame):
-    boxes = boxes.copy()
-    table = table.copy()
-
-    assert len(boxes) == table["n_boxes"].sum(),"boxes' n_boxes and table's n_Boxes is different"
-    assert boxes["study_uid"].isin(table["study_uid"]).all(),"boxes'study_uid is included wrong id"
-
-
-    
-
-if __name__ == "__main__":
-    table = pd.DataFrame({"study_uid": ["A", "B", "C"], "n_boxes": [2, 0, 0]})
-
-    check_boxes(pd.DataFrame({"study_uid": ["A", "A"]}), table)   # 何も起きない（正しい）
-    check_boxes(pd.DataFrame({"study_uid": ["A"]}), table)        # 1 で止まる（1 個足りない）
-    check_boxes(pd.DataFrame({"study_uid": ["A", "Z"]}), table)   # 2 で止まる（Z は images にない）
+def check_boxes(boxes: pd.DataFrame, table: pd.DataFrame) -> None:
+    if len(boxes) != table["n_boxes"].sum():
+        raise ValueError(f"BBox の行数 {len(boxes)} が画像の表の n_boxes の合計 {table['n_boxes'].sum()} と違う")
+    if not boxes[KEY].isin(table[KEY]).all():
+        raise ValueError("BBox の表に、画像の表にない study_uid がある")
+    counts = boxes.groupby(KEY).size()
+    expected = table.set_index(KEY)["n_boxes"]
+    if not counts.eq(expected.reindex(counts.index)).all():
+        raise ValueError("画像ごとの BBox の数が、画像の表の n_boxes と一致しない")

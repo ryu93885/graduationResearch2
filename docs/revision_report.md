@@ -500,3 +500,48 @@ modelB は Grad-CAM を使わないので、検出した BOX を次のように�
 
 - 人数をそのまま残すので、評価の層の定義をあとで変えても、表を作り直す必要はない。
 - 人数をまとめる基準（2 人以上か 3 人以上か）は、テンソルに変換する段階を作るときに決める。
+
+---
+
+## 2026-12-23 tables.py の手直し（R-42〜R-46、Q-39）
+
+ユーザーが別のチャット（「卒業研究コード質問」）で書いた `src/gradresearch2/data/tables.py` を手直しした。手直しの前の版は、そのままの形で先にコミットした。
+
+### 指摘事項と対応
+
+| 番号 | 区分 | 指摘 | 対応 |
+|---|---|---|---|
+| R-42 | バグ | `merge_and_mark_table` の中で、BBox の表を画像の表（座標の列がない）から作ろうとしており、実行すると KeyError `'x'` で必ず止まる。BBox の表（annotations.final_labels の 2 つ目）を受け取る引数がなく、作った BBox の表も返していない | **対応済**：`merge_and_mark_table` は画像の表だけを作るようにした。`make_boxes_table` は BBox の表を受け取るようにした。両方を作って突き合わせる `build_tables` を加えた |
+| R-43 | 確認 | `check_boxes` が処理の中で呼ばれていない。確認に `assert` を使っており、`python -O` で実行すると確認が消える | **対応済**：`build_tables` で必ず呼ぶ。`assert` を、理由を書いた ValueError に変えた。画像ごとの BBox の数の一致も確かめるようにした |
+| R-44 | 整理 | 中身のない `process_exception`、使っていない `paths` の import、コメントアウトした行が残っている。保存先の `paths.processed_dir()` がない | **対応済**：削除した。`paths.py` に `processed_dir()`（`<データフォルダ>/processed`）を加えた |
+| R-45 | テスト | `__main__` の確認は、2 つ目の呼び出しで止まるため、3 つ目が実行されない | **対応済**：3 つの確認をテスト（`tests/test_tables.py`）に移し、それぞれ確かめるようにした |
+| R-46 | データ | 年齢に外れ値がある（100 歳を超える画像が 6 枚、最大 412）。今は数値に直すだけで、そのまま残っている | **未決定**（Q-39） |
+
+関数の分け方と名前（`merge_and_mark_table`、`organization_table`、`mark_table`、`sort_table`、`rescale_boxes`、`make_boxes_table`、`check_rows_n`、`check_boxes`、`save_as_csv`）は、ユーザーの設計のまま残した。
+
+### 入力の表の約束（mapping.py と images.py を作るときに守ること）
+
+| 入力 | 必要な列 |
+|---|---|
+| mapping.py の出力 | `study_uid`、`patient_id`（NIH のファイル名 `img_id` の先頭 8 桁）。30,000 行で、`study_uid` が重複しない |
+| images.py の出力（DICOM タグ） | `study_uid`、`view`（`ViewPosition`）、`sex`（`PatientSex`）、`age`（`PatientAge`。文字列のままでよい）。`study_uid` が重複しない |
+
+### 確認したこと
+
+- `python -m pytest -q`：**39 件すべて成功**した（tables.py のテストは 9 件）。
+- 実データで最後まで通した（mapping.py と images.py はまだないので、確認用のスクリプトで最小限の代わりを用意した。DICOM のヘッダ 30,000 枚の読み取りは 30 秒）。
+
+| 項目 | 結果 |
+|---|---|
+| images.csv | 30,000 行（`has_final_label` が True 29,684、False 316） |
+| boxes.csv | 11,390 行（`n_boxes` の合計と一致。512 px の座標は 1.15〜512.0） |
+| 患者の数 | 12,274 |
+| 列の型 | `n_boxes`・`n_readers`・`age` は整数、`target` は空を許す整数（`Int64`）、`has_final_label` は真偽値 |
+| 撮影方向 × 最終ラベル | AP：Lung Opacity 5,492、Not Normal 6,268、Normal 1,795、ラベルなし 197／PA：1,614、6,520、7,995、119 |
+| 年齢 | 1〜412 歳。100 歳を超える画像が 6 枚。数値にできない値はない |
+
+### 確認事項（追加）
+
+| 番号 | 内容 | 状態 |
+|---|---|---|
+| Q-39 | 年齢の外れ値（100 歳を超える 6 枚、最大 412）をどうするか。(a) 120 歳を超える値を空（NaN）にする、(b) そのまま残し、年齢を使う段階で決める | 未回答。年齢は分割の層化にもモデルの入力にも使わないので、急ぎではない |

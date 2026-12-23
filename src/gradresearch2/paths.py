@@ -8,6 +8,7 @@ Resolution order for the data directory:
 3. on a local PC, ``<repository>/data`` (ignored by git).
 
 The official files are saved in ``<data directory>/raw`` together with ``MANIFEST.json``.
+The dataset (512 px PNG images and tables) goes to ``<data directory>/processed``.
 """
 
 from __future__ import annotations
@@ -39,6 +40,11 @@ def data_dir() -> Path:
 
 def raw_dir() -> Path:
     return data_dir() / "raw"
+
+
+def processed_dir() -> Path:
+    """データセット（512 px の PNG と表）の置き場所。"""
+    return data_dir() / "processed"
 
 
 def describe() -> str:
