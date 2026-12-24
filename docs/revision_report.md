@@ -601,3 +601,33 @@ modelB は Grad-CAM を使わないので、検出した BOX を次のように�
 | 使うライブラリ | `json`、`pathlib`、`pandas`（`re` は任意） |
 | 確かめること | 30,000 行、`study_uid` の重複なし、`img_id` が `8 桁の数字_3 桁の数字.png` の形、患者 12,274 人 |
 | 使わない情報 | `subset_img_id`、`subset_group`、`subset_init_label`、`orig_labels`（NIH のラベル）、`SeriesInstanceUID` など。本研究の分割と評価には使わない |
+
+---
+
+## 2026-12-24 mapping.py の確認と手直し（R-48〜R-50）
+
+ユーザーが書いた `src/gradresearch2/data/mapping.py` を確認した。手直しの前の版は、そのままの形で先にコミットした。ユーザーは「卒業研究コード質問」のチャットで、実データの結果（30,000 行、患者 12,274 人、1 人の最大 75 枚）と、`check_mapping` が止まる 3 つの場合を確認済みだった。
+
+### 指摘事項と対応
+
+| 番号 | 区分 | 指摘 | 対応 |
+|---|---|---|---|
+| R-48 | 互換性 | 添付された版の `__main__` の f-string（50〜51 行目）は、`{}` の中で `"` を使っている（`f"患者の数:{df["patient_id"].nunique()}"`）。Python 3.12 より前では、ファイル全体が SyntaxError で読み込めず、`import` するだけで止まる（Python 3.10・3.11 で確認した）。ユーザーは `'` に直したとのことだったが、添付の版は直す前のものだった | **対応済**：`{}` の中を `'` にした。全 15 ファイルが Python 3.10 で読み込めることを確かめた |
+| R-49 | 確認 | `check_mapping` の 3 つ目のメッセージが、`{}` のない f-string になっている。また、`img_id` が空（None）だと判定が NA になり、`.all()` が NA を飛ばすため、崩れていても通ってしまう | **対応済**：崩れた件数と例をメッセージに入れた。空の `img_id` も崩れているものとして数える |
+| R-50 | 記述 | docstring と型ヒント（`list` → `list[dict]`）がない。ループの中に空行が多い | **対応済**：annotations.py と同じ形の docstring を加えた |
+
+関数の分け方と名前（`load_mapping`、`create_dataframe`、`check_mapping`）、エラーメッセージの文言は、ユーザーの設計のまま残した。
+
+### 加えたもの
+
+- テスト `tests/test_mapping.py`（10 件）：読み込み、リスト以外の拒否、患者 ID が文字列のまま（先頭の 0 が残る）、空のリスト、止まる 3 つの場合、空の `img_id`、tables.py に渡せること。
+- `COMMANDS.md` と `docs/procedure.md` に、確認用のコマンド（`python -m gradresearch2.data.mapping`）と期待される値を加えた。
+
+### 確認したこと
+
+- `python -m pytest -q`：**50 件すべて成功**した。
+- 実データ：行数 30,000、患者 12,274 人、1 人の最大 75 枚、画像が 2 枚以上ある患者 4,810 人。`patient_id` は文字列のまま。
+
+### 次の作業
+
+images.py（ZIP の DICOM から、512 px の PNG と DICOM タグの表を作る）。

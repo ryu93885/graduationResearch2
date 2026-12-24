@@ -1,6 +1,6 @@
 # 実行コマンド一覧（ローカル PC）
 
-- **最終更新**：2026-12-08
+- **最終更新**：2026-12-24
 - リポジトリのフォルダ（`graduationResearch2/`）で、仮想環境を有効にしてから実行する。準備の手順は [`docs/setup.md`](docs/setup.md)、実行の順番と確かめることは [`docs/procedure.md`](docs/procedure.md) にある。
 - Colab では、同じ内容をノートブック `notebooks/01_download_data.ipynb` で実行する。
 
@@ -12,6 +12,7 @@
 | 2 | `python -m pytest -q` | テスト（ネットワークを使わない） | 2026-12-06 |
 | 3 | `scripts/download_data.py` | 公式配布ファイル 3 つの取得と照合 | 2026-12-06 |
 | 4 | `python -m gradresearch2.data.annotations` | アノテーションから最終ラベル・BBox・読影者の数を取り出せるかの確認（件数を表示するだけ。ファイルは作らない） | 2026-12-08 |
+| 5 | `python -m gradresearch2.data.mapping` | 対応表から患者 ID を取り出せるかの確認（件数を表示するだけ。ファイルは作らない） | 2026-12-24 |
 
 ---
 
@@ -93,4 +94,12 @@ python scripts/download_data.py --no-space-check
 
 ```bash
 python -m gradresearch2.data.annotations
+```
+
+## 5. 対応表の確認：`src/gradresearch2/data/mapping.py`
+
+データセットを作るプログラムの部品。単独で実行すると、行数・患者の数・1 人の患者の画像の最大枚数を表示する（ファイルは作らない）。段階 1 のダウンロードが終わっている必要がある。
+
+```bash
+python -m gradresearch2.data.mapping
 ```
