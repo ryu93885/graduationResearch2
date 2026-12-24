@@ -631,3 +631,33 @@ modelB は Grad-CAM を使わないので、検出した BOX を次のように�
 ### 次の作業
 
 images.py（ZIP の DICOM から、512 px の PNG と DICOM タグの表を作る）。
+
+---
+
+## 2026-12-24 images.py の作成方針
+
+| 項目 | 方針 |
+|---|---|
+| 役割 | 画像 ZIP の DICOM を 1 枚ずつ読み、(1) 512×512 の PNG を保存し、(2) DICOM タグの表（tables.py の `tags_df`）を作る |
+| 出力 | PNG：`processed/images_512/<study_uid>.png`（8 ビットのグレースケール）。表：1 行 1 画像。列は `study_uid`、`view`（ViewPosition）、`sex`（PatientSex）、`age`（PatientAge。文字列のまま） |
+| 対象 | 30,000 枚すべて（最終ラベルのない 316 枚も作る。除くのは tables.py の `has_final_label` で行う） |
+| 使うライブラリ | `zipfile`、`io`、`pathlib`（標準）、`pydicom`、`Pillow`、`numpy`、`pandas`、`tqdm` |
+| 縮小の方法 | Pillow の `Image.resize((512, 512), Image.BILINEAR)` |
+
+### 縮小の方法を決めた根拠（参考にした論文 → 一般的な値の順）
+
+- 参考にした論文（He et al. 2016、Ren et al. 2015、Lin et al. 2017）は、縮小の補間方法を指定していない。
+- 一般的な値として、学習で使う torchvision の `transforms.Resize` の既定（双線形補間、縮小時はアンチエイリアスあり）に合わせる。Pillow の `BILINEAR` は、縮小の倍率に合わせてフィルタを広げるので、同じ考え方の処理になる。
+- 実データの 1 枚で比べると、補間方法による画素の平均の差は 0.5 未満（NEAREST 131.41、BILINEAR 131.58、LANCZOS 131.45、BOX 131.87）で、結果への影響は小さい。
+
+### 実データで確かめたこと（30,000 枚のヘッダ）
+
+| 項目 | 値 |
+|---|---|
+| ZIP の中 | 30,000 ファイル、すべて `.dcm`。パスは `<フォルダ>/<StudyInstanceUID>/<SeriesInstanceUID>/<SOPInstanceUID>.dcm` で、パスの StudyInstanceUID とタグの値は 30,000 枚すべて一致 |
+| 画像の形 | すべて 1024×1024、8 ビット、1 チャンネル、MONOCHROME2（白黒の反転なし） |
+| 圧縮 | すべて JPEG Baseline（Pillow がないと画素を読めない） |
+| 撮影方向 | PA 16,248、AP 13,752 |
+| 性別 | M 17,078、F 12,922 |
+| 年齢 | すべて数字の文字列（外れ値は tables.py の `clean_age` で空にする） |
+| 時間と容量 | 300 枚で 13.1 秒 → 30,000 枚で約 22 分（1 プロセス）。PNG は平均 93 KB → 合計約 2.9 GB。ヘッダだけを読むなら 30,000 枚で約 2 分 |
